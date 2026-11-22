@@ -1,4 +1,3 @@
-
 <script setup>
 import { ref, computed, nextTick } from 'vue';
 import { storeToRefs } from 'pinia';
@@ -10,10 +9,17 @@ import TaskListControls from '../components/TaskListControls.vue';
 
 import { useTasksStore } from '../store/tasks';
 import { useProjectsStore } from '../store/projects';
+import { writeSnapshot } from '../services/database';
+
+import {
+  persistenceState,
+  retrySave,
+} from '../services/persistence';
 
 import '../css/task-components.css';
 import '../css/task-form.css';
 import '../css/task-list.css';
+import '../css/persistence.css';
 
 // Централізовані сховища Pinia
 const taskStore = useTasksStore();
@@ -46,6 +52,27 @@ const showForm = ref(false);
 const editingId = ref(null);
 const formAnchor = ref(null);
 const feedback = ref('');
+
+// Імпорт JSON
+const importFileInput = ref(null);
+const importing = ref(false);
+
+// Дата та час останнього збереження
+const lastSavedLabel = computed(() => {
+  const date = persistenceState.lastSavedAt;
+
+  if (
+    !(date instanceof Date) ||
+    Number.isNaN(date.getTime())
+  ) {
+    return 'Ще не записано';
+  }
+
+  return new Intl.DateTimeFormat('uk-UA', {
+    dateStyle: 'short',
+    timeStyle: 'medium',
+  }).format(date);
+});
 
 // Створення проєкту
 const newProjectTitle = ref('');
@@ -99,6 +126,229 @@ async function startEdit(id) {
 function cancelForm() {
   editingId.value = null;
   showForm.value = false;
+}
+
+// Додаткове завдання №1
+// Експорт завдань і проєктів у JSON
+function exportJSON() {
+  const exportData = {
+    app: 'TaskFlow',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    tasks: JSON.parse(JSON.stringify(tasks.value)),
+    projects: JSON.parse(JSON.stringify(projects.value)),
+  };
+
+  const json = JSON.stringify(exportData, null, 2);
+
+  const blob = new Blob([json], {
+    type: 'application/json;charset=utf-8',
+  });
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+
+  link.href = url;
+
+  const date = new Date().toISOString().slice(0, 10);
+  link.download = `taskflow-backup-${date}.json`;
+
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 1000);
+
+  feedback.value = 'Резервну копію JSON завантажено.';
+}
+
+// Додаткове завдання №2
+// Перевірка структури JSON перед імпортом
+function validImportedData(data) {
+  if (
+    !data ||
+    typeof data !== 'object' ||
+    Array.isArray(data) ||
+    !Array.isArray(data.tasks) ||
+    !Array.isArray(data.projects)
+  ) {
+    throw new Error(
+      'У файлі мають бути масиви tasks і projects.'
+    );
+  }
+
+  const projectIds = new Set();
+  const projectNames = new Set();
+
+  // Перевірка проєктів
+  for (const project of data.projects) {
+    if (
+      !project ||
+      typeof project !== 'object' ||
+      Array.isArray(project) ||
+      typeof project.id !== 'string' ||
+      !/^(general|study|personal|project-[1-9]\d*)$/.test(project.id) ||
+      typeof project.title !== 'string' ||
+      project.title.trim().length < 3 ||
+      project.title.trim().length > 40 ||
+      projectIds.has(project.id)
+    ) {
+      throw new Error(
+        'Некоректні дані проєктів або повторення ID.'
+      );
+    }
+
+    const name = project.title
+      .trim()
+      .toLocaleLowerCase('uk-UA');
+
+    if (projectNames.has(name)) {
+      throw new Error(
+        'Повторюються назви проєктів.'
+      );
+    }
+
+    projectNames.add(name);
+    projectIds.add(project.id);
+  }
+
+  const taskIds = new Set();
+
+  // Перевірка завдань
+  for (const task of data.tasks) {
+    if (
+      !task ||
+      typeof task !== 'object' ||
+      Array.isArray(task) ||
+      !Number.isSafeInteger(task.id) ||
+      task.id < 1 ||
+      taskIds.has(task.id) ||
+      typeof task.title !== 'string' ||
+      task.title.trim().length < 3 ||
+      task.title.trim().length > 80 ||
+      typeof task.description !== 'string' ||
+      task.description.length > 500 ||
+      !['todo', 'progress', 'done'].includes(task.status) ||
+      !['low', 'medium', 'high'].includes(task.priority) ||
+      !['study', 'work', 'personal'].includes(task.category) ||
+      typeof task.dueDate !== 'string' ||
+      (
+        task.dueDate !== '' &&
+        !/^\d{4}-\d{2}-\d{2}$/.test(task.dueDate)
+      ) ||
+      typeof task.projectId !== 'string' ||
+      !projectIds.has(task.projectId)
+    ) {
+      throw new Error(
+        'Некоректні поля завдання, повторення ID або невідомий projectId.'
+      );
+    }
+
+    // Перевірка правильності дати
+    if (task.dueDate) {
+      const date = new Date(
+        `${task.dueDate}T12:00:00`
+      );
+
+      const actual = Number.isNaN(date.getTime())
+        ? ''
+        : [
+            date.getFullYear(),
+            String(date.getMonth() + 1).padStart(2, '0'),
+            String(date.getDate()).padStart(2, '0'),
+          ].join('-');
+
+      if (actual !== task.dueDate) {
+        throw new Error(
+          'Некоректна дата завдання.'
+        );
+      }
+    }
+
+    taskIds.add(task.id);
+  }
+
+  // Обчислення наступного ID проєкту
+  const nextProjectId = Math.max(
+    0,
+    ...data.projects.map((project) => {
+      const match = /^project-(\d+)$/.exec(project.id);
+      return match ? Number(match[1]) : 0;
+    })
+  ) + 1;
+
+  return {
+    tasks: data.tasks,
+    projects: data.projects,
+    nextProjectId,
+  };
+}
+
+// Імпорт JSON
+async function importJSON(event) {
+  const file = event.target.files?.[0];
+
+  event.target.value = '';
+
+  if (!file) return;
+
+  if (file.size > 5 * 1024 * 1024) {
+    feedback.value =
+      'Помилка імпорту: файл перевищує 5 МБ.';
+    return;
+  }
+
+  try {
+    const text = await file.text();
+    const data = JSON.parse(text);
+    const snapshot = validImportedData(data);
+
+    const confirmed = window.confirm(
+      `Замінити всі поточні дані?\n\n` +
+      `Завдань: ${snapshot.tasks.length}\n` +
+      `Проєктів: ${snapshot.projects.length}\n\n` +
+      `Цю дію не можна скасувати.\n` +
+      `Спочатку рекомендується зробити експорт JSON.`
+    );
+
+    if (!confirmed) return;
+
+    importing.value = true;
+
+    // Зберігаємо імпортовані дані в IndexedDB
+    await writeSnapshot(snapshot);
+
+    // Оновлюємо проєкти Pinia
+    projectStore.$patch({
+      projects: snapshot.projects,
+      nextProjectId: snapshot.nextProjectId,
+    });
+
+    // Оновлюємо завдання Pinia
+    taskStore.$patch({
+      tasks: snapshot.tasks,
+    });
+
+    taskStore.resetFilters();
+    cancelForm();
+
+    feedback.value =
+      'JSON успішно імпортовано. Дані збережено в IndexedDB.';
+
+  } catch (error) {
+    console.error(
+      'TaskFlow: помилка імпорту:',
+      error
+    );
+
+    feedback.value =
+      `Помилка імпорту: ${error.message}`;
+
+  } finally {
+    importing.value = false;
+  }
 }
 
 // Створення або редагування завдання
@@ -172,7 +422,7 @@ function createProject() {
     `Проєкт «${project.title}» успішно створено.`;
 }
 
-// Групова зміна статусів з підтвердженням
+// Групова зміна статусів
 function moveAllProjectTasks() {
   const project = projects.value.find(
     (item) => item.id === bulkProjectId.value
@@ -248,9 +498,37 @@ function moveAllProjectTasks() {
         >
           + Додати завдання
         </button>
+
+        <!-- Експорт та імпорт JSON -->
+        <div class="tf7-backup-actions">
+          <button
+            type="button"
+            class="tf7-backup-btn"
+            @click="exportJSON"
+          >
+            Експорт JSON
+          </button>
+
+          <button
+            type="button"
+            class="tf7-backup-btn"
+            :disabled="importing"
+            @click="importFileInput?.click()"
+          >
+            {{ importing ? 'Імпортування...' : 'Імпорт JSON' }}
+          </button>
+
+          <input
+            ref="importFileInput"
+            type="file"
+            accept=".json,application/json"
+            hidden
+            @change="importJSON"
+          />
+        </div>
       </section>
 
-      <!-- Повідомлення -->
+      <!-- Повідомлення про дії -->
       <p
         v-if="feedback"
         class="tf4-feedback"
@@ -258,6 +536,68 @@ function moveAllProjectTasks() {
       >
         {{ feedback }}
       </p>
+
+      <!-- Стан збереження IndexedDB -->
+      <section
+        class="tf7-persistence"
+        :class="'tf7-persistence--' + persistenceState.status"
+        aria-label="Стан локального збереження"
+      >
+        <div class="tf7-persistence-content">
+
+          <span
+            v-if="persistenceState.status === 'loading'"
+            role="status"
+          >
+            Завантаження локальних даних...
+          </span>
+
+          <span
+            v-else-if="persistenceState.status === 'saving'"
+            role="status"
+          >
+            Збереження змін...
+          </span>
+
+          <span
+            v-else-if="persistenceState.status === 'saved'"
+            role="status"
+          >
+            ✓ Збережено локально
+          </span>
+
+          <span
+            v-else
+            role="alert"
+          >
+            Помилка локального збереження
+          </span>
+
+          <p
+            v-if="persistenceState.error"
+            class="tf7-persistence-error"
+          >
+            {{ persistenceState.error }}
+          </p>
+
+          <!-- Додаткове завдання №4 -->
+          <p
+            v-if="persistenceState.status === 'saved'"
+            class="tf7-last-saved"
+          >
+            Останнє збереження: {{ lastSavedLabel }}
+          </p>
+        </div>
+
+        <button
+          v-if="persistenceState.canRetry"
+          type="button"
+          class="tf7-persistence-retry"
+          @click="retrySave"
+        >
+          Повторити збереження
+        </button>
+      </section>
 
       <!-- Блок проєктів -->
       <section
@@ -283,7 +623,7 @@ function moveAllProjectTasks() {
           та відстежуйте їхню кількість.
         </p>
 
-        <!-- Статистика проєктів із Pinia -->
+        <!-- Статистика проєктів -->
         <div class="tf6-project-list">
           <span
             v-for="project in projectStats"
@@ -390,7 +730,7 @@ function moveAllProjectTasks() {
         />
       </section>
 
-      <!-- Фільтри, включно з новим -->
+      <!-- Фільтри -->
       <TaskListControls
         v-model:search="searchText"
         v-model:status="selectedStatus"
@@ -426,7 +766,7 @@ function moveAllProjectTasks() {
           </div>
         </div>
 
-        <!-- Картки -->
+        <!-- Картки завдань -->
         <div
           v-if="visibleTasks.length"
           class="tf3-task-grid"
@@ -446,7 +786,7 @@ function moveAllProjectTasks() {
           />
         </div>
 
-        <!-- Повністю порожній список -->
+        <!-- Порожній список -->
         <div
           v-else-if="isTaskListEmpty"
           class="tf5-empty"

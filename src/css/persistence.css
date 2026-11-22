@@ -1,0 +1,214 @@
+/* ==========================================
+   ПРАКТИЧНА РОБОТА №7
+   Локальне збереження IndexedDB
+   ========================================== */
+
+/* Основний блок індикатора */
+
+.tf7-persistence {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+
+  gap: 10px 14px;
+
+  margin: 18px 0;
+  padding: 13px 16px;
+
+  border: 1px solid #385a7a;
+  border-radius: 12px;
+
+  background: #142a42;
+  color: #e4f2ff;
+
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* Текст індикатора */
+
+.tf7-persistence-content {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.tf7-persistence-content span {
+  display: block;
+  font-weight: 600;
+}
+
+/* Успішне збереження */
+
+.tf7-persistence--saved {
+  border-color: #327c78;
+  background: #173b39;
+  color: #d5fff1;
+}
+
+/* Збереження триває */
+
+.tf7-persistence--saving {
+  border-color: #b49346;
+  background: #40351e;
+  color: #fff0c2;
+}
+
+/* Завантаження даних */
+
+.tf7-persistence--loading {
+  border-color: #557391;
+  background: #1b3149;
+  color: #e4f2ff;
+}
+
+/* Помилка збереження */
+
+.tf7-persistence--error {
+  border-color: #bb5c68;
+  background: #482938;
+  color: #ffe2e5;
+}
+
+/* Текст помилки */
+
+.tf7-persistence-error {
+  margin: 8px 0 0;
+  color: #ffd2d7;
+  font-size: 13px;
+}
+
+/* ==========================================
+   ДОДАТКОВЕ ЗАВДАННЯ №4
+   Дата та час останнього збереження
+   ========================================== */
+
+.tf7-last-saved {
+  margin: 6px 0 0;
+  padding: 0;
+
+  color: inherit;
+  opacity: 0.85;
+
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+/* Кнопка повторного збереження */
+
+.tf7-persistence-retry {
+  padding: 9px 14px;
+
+  border: 1px solid #d5a1a9;
+  border-radius: 9px;
+
+  background: #713846;
+  color: #ffffff;
+
+  font-size: 13px;
+  font-weight: 600;
+
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.tf7-persistence-retry:hover {
+  background: #914455;
+}
+
+.tf7-persistence-retry:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 3px;
+}
+
+/* ==========================================
+   ДОДАТКОВІ ЗАВДАННЯ №1 ТА №2
+   Експорт та імпорт JSON
+   ========================================== */
+
+/* Контейнер кнопок */
+
+.tf7-backup-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  gap: 12px;
+  margin-top: 12px;
+}
+
+/* Кнопки експорту та імпорту */
+
+.tf7-backup-btn {
+  min-width: 0;
+
+  padding: 13px 18px;
+
+  border: 1px solid #4b789b;
+  border-radius: 10px;
+
+  background: #203c58;
+  color: #ffffff;
+
+  font-size: 14px;
+  font-weight: 600;
+
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.tf7-backup-btn:hover {
+  background: #2c5277;
+}
+
+.tf7-backup-btn:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 3px;
+}
+
+.tf7-backup-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+/* ==========================================
+   АДАПТАЦІЯ ДЛЯ ТЕЛЕФОНІВ
+   ========================================== */
+
+@media (max-width: 680px) {
+
+  /* Індикатор збереження */
+
+  .tf7-persistence {
+    flex-direction: column;
+    align-items: stretch;
+
+    padding: 12px 14px;
+  }
+
+  .tf7-persistence-content {
+    flex: 0 1 auto;
+  }
+
+  /* Кнопка повторного збереження */
+
+  .tf7-persistence-retry {
+    width: 100%;
+  }
+
+  /* Кнопки експорту та імпорту */
+
+  .tf7-backup-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .tf7-backup-btn {
+    width: 100%;
+  }
+
+  /* Дата останнього збереження */
+
+  .tf7-last-saved {
+    font-size: 12px;
+  }
+}
