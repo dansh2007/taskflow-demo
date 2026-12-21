@@ -1,4 +1,3 @@
-
 <script setup>
 import { computed } from 'vue';
 import { storeToRefs } from 'pinia';
@@ -95,6 +94,12 @@ const projectProgressStats = computed(() => {
           <span>Проєктів у TaskFlow:</span>
           <strong>{{ projectCount }}</strong>
         </div>
+
+        <f7-block>
+          <f7-link href="/server-data/">
+            Серверні дані
+          </f7-link>
+        </f7-block>
       </section>
 
       <!-- Загальна статистика -->
