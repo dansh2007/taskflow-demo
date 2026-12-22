@@ -1,4 +1,3 @@
-
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -39,6 +38,9 @@ export default defineConfig({
 
       workbox: {
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [
+          /^\/api(?:\/|$)/,
+        ],
         globPatterns: [
           '**/*.{html,js,css,png,svg,ico,woff2}',
         ],
@@ -50,5 +52,9 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     port: 5173,
+
+    proxy: {
+      '/api': 'http://localhost:8787',
+    },
   },
 });
